@@ -577,8 +577,13 @@
    deja ete filtre visible_client en SQL — elle n'a rien a cacher elle-meme.
    ========================================================================= */
 const APP_NAME = "FabStory Client";
-const APP_VERSION = "0.58";
-const APP_DATE = "26/11/2026";
+const APP_VERSION = "0.59";
+const APP_DATE = "03/12/2026";
+/* v0.59 (03/12/2026, go Olivier, consommation n8n) : les photos (dessus/dessous et photos du
+   fil) arrivent en liens signes (6 h) DANS la reponse du fil (API 0.4, workflow v0.19). Avant,
+   chaque image etait un appel n8n (fabstory-client-photo), face absente comprise (404), et le
+   parametre t=Date.now() empechait toute mise en cache : 1 execution par photo et par affichage.
+   Si la reponse ne porte pas les liens (ancienne API), l ancien chemin reste en repli. */
 /* v0.57 (26/11/2026, chantier 277 : questions du fabricant PCB) : un fichier joint par PP a une
    question ou une note (fiche_de_vie.photos) qui n est pas une image (le .xls d Ellipse a remplir)
    s affichait comme une miniature d image cassee. Il prend maintenant la tuile typee XLS / PDF des
@@ -1007,7 +1012,8 @@ function htmlPhotosEntree(e) {
   let h = "<div>";
   e.photos.forEach(function (chemin, i) {
     const nom = String(chemin || "").split("/").pop().replace(/^[a-z0-9]{8}-/i, "");
-    const url = API + "/fabstory-client-photo?jeton=" + encodeURIComponent(JETON) + "&fiche=" + e.id + "&n=" + i;
+    const url = (Array.isArray(e.photos_urls) && e.photos_urls[i]) /* v0.59 : lien signe fourni par le fil */
+      || (API + "/fabstory-client-photo?jeton=" + encodeURIComponent(JETON) + "&fiche=" + e.id + "&n=" + i);
     /* v0.57 : image = miniature ; autre fichier (.xls du fabricant, PDF) = tuile typee, comme htmlPieces */
     const ext = nom.split(".").pop().toLowerCase();
     const TYPES = { pdf: ["PDF", "#FCEBEB", "#A32D2D"], xlsx: ["XLSX", "#EAF3DE", "#3B6D11"],
@@ -1292,6 +1298,13 @@ function chargerPhotos() {
     fig.hidden = true;
     img.onload = function () { fig.hidden = false; visibles++; bloc.style.display = "block"; majRapportVide(); };
     img.onerror = function () { fig.hidden = true; };
+    /* v0.59 : lien signe fourni par le fil ; une face sans photo n est plus demandee du tout. */
+    const pf = DONNEES && DONNEES.photos_faces;
+    if (pf && typeof pf === "object") {
+      const lien = pf[F.toLowerCase()];
+      if (lien) img.src = lien;
+      return;
+    }
     img.src = API + "/fabstory-client-photo?jeton=" + encodeURIComponent(JETON) + "&face=" + F.toLowerCase() + "&t=" + Date.now();
   });
 }
