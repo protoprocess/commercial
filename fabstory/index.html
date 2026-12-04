@@ -188,6 +188,21 @@ textarea{resize:vertical;min-height:64px}
 .rep-plus{border:1px solid var(--border2);background:var(--surface2);color:var(--text2);border-radius:999px;padding:0 7px;font-size:10.5px;font-weight:600;line-height:16px;cursor:pointer;font-family:var(--sans);vertical-align:1px}
 .rep-plus:hover{border-color:var(--accent);color:var(--accent-fonce)}
 .tl-texte{font-size:13.5px;line-height:1.5;white-space:pre-wrap}
+/* 5.19 : notes internes structurees (Points methodes, Points ouverts avant commande) */
+.tl-texte.nt{white-space:normal}
+.nt-titre{font-weight:600;margin-bottom:6px}
+.nt-sec{font-weight:600;font-size:12.5px;margin:8px 0 3px}
+.nt-li{display:flex;gap:10px;padding:3px 0;border-top:1px solid var(--border)}
+.nt-li:first-of-type{border-top:none}
+.nt-lib{flex:0 0 190px;font-weight:600;color:var(--text)}
+.nt-val{flex:1;min-width:0}
+.nt-src{display:block;font-size:11px;color:var(--text3)}
+.nt-pied{font-size:11px;color:var(--text3);margin-top:6px}
+.nt-cache{display:none}
+.nt.deplie .nt-cache{display:flex}
+.nt-plus{margin-top:4px;border:1px solid var(--border2);background:var(--surface2);color:var(--text2);border-radius:999px;padding:0 9px;font-size:11px;font-weight:600;line-height:18px;cursor:pointer;font-family:var(--sans)}
+.nt.deplie .nt-plus{display:none}
+@media (max-width:700px){.nt-li{flex-direction:column;gap:0}.nt-lib{flex:none}}
 .tl-det{font-size:11.5px;color:var(--text2);font-family:var(--mono);margin-top:4px}
 .tl-comp{font-family:var(--mono);font-size:12.5px;font-weight:600;margin-bottom:5px}
 .tl-comp .cl{color:var(--text2)}
@@ -579,8 +594,10 @@ dialog.dlg-large{max-width:960px;width:94vw}
 <script>
 /* ============================================================== CONFIG ==== */
 const APP_NAME = 'FabStory';
-const APP_VERSION = '5.18';
-const APP_DATE = '02/12/2026';
+const APP_VERSION = '5.19';
+const APP_DATE = '04/12/2026';
+/* 5.19 (04/12/2026, decision Olivier, carte CLI195-701801003) : notes internes en liste lisible (htmlNoteStructuree) :
+   titre, une ligne par point, libelle a gauche, source en gris, titres de bloc, pied gris, repli au-dela de 8 lignes. */
 /* 5.18 (02/12/2026, decision Olivier, cas MERIO MAA-0010 SO2611-608 : BOM Rev B demandee alors que le dossier etait
    fait) : ALERTE « DOSSIER DÉJÀ FAIT ». Une entree qui touche le dossier ou la prod (note ou A traiter du commercial vers
    Methodes ou Prod, reponse client qui change la BOM, substitution Achats PP) est examinee par le workflow n8n
@@ -1160,7 +1177,41 @@ FS.deplierRep = function(ev, b){
 };
 /* 5.4 : texte d'une entrée — la liste de repères répétée dans la phrase est raccourcie comme la ligne Rep,
    et « Proposition PP : » est mis en avant. Le texte enregistré n'est pas modifié. */
+/* 5.19 (04/12/2026, decision Olivier, carte CLI195-701801003 : notes internes illisibles) : une note interne faite de
+   lignes « • … » s affiche en liste : titre en gras, une ligne par point, libelle (avant « : » ou « — ») en colonne
+   gauche, fichier source en petit gris dessous, titres de bloc (emoji) en gras, pied « Note automatique… » en gris.
+   Au-dela de 8 lignes, la suite se replie (« voir plus »). Le texte enregistre ne change pas. */
+function htmlNoteStructuree(e){
+  const t = String(e.texte_brut || '');
+  if(e.type !== 'note' || e.visible_client === true) return null;
+  const lignes = t.split('\n');
+  if(lignes.filter(l => /^\s*[•▸-]\s+/.test(l)).length < 2) return null;
+  let h = '', n = 0, titreFait = false;
+  for(const brut of lignes){
+    const l = brut.trim();
+    if(!l) continue;
+    if(/^[•▸]\s+/.test(l) || (/^-\s+/.test(l) && titreFait)){
+      let x = l.replace(/^[•▸-]\s+/, ''), src = '';
+      const m = x.match(/\s*\(([^()]*\.(?:pdf|xlsx?|csv|txt|docx?|zip)|fichier de placement)\)\s*$/i);
+      if(m){ src = m[1]; x = x.slice(0, m.index); }
+      let lib = '', val = x;
+      const c = x.match(/^(.{2,45}?)\s+:\s+(.+)$/) || x.match(/^(.{2,45}?)\s+\u2014\s+(.+)$/);
+      if(c){ lib = c[1]; val = c[2]; }
+      n++;
+      h += '<div class="nt-li' + (n > 8 ? ' nt-cache' : '') + '"><span class="nt-lib">' + esc(lib || '\u2022') + '</span><span class="nt-val">' + esc(val) +
+        (src ? '<span class="nt-src">source : ' + esc(src) + '</span>' : '') + '</span></div>';
+      continue;
+    }
+    if(!titreFait){ h += '<div class="nt-titre">' + esc(l) + '</div>'; titreFait = true; continue; }
+    if(/^(Note automatique|\u00c0 rev\u00e9rifier)/i.test(l)){ h += '<div class="nt-pied">' + esc(l) + '</div>'; continue; }
+    h += '<div class="nt-sec">' + esc(l) + '</div>';
+  }
+  if(n > 8) h += '<button type="button" class="nt-plus" onclick="event.stopPropagation();this.closest(\'.nt\').classList.add(\'deplie\')">voir les ' + (n - 8) + ' autres lignes</button>';
+  return h;
+}
 function htmlTexteEntree(e){
+  const nt = htmlNoteStructuree(e);
+  if(nt !== null) return nt;
   let h = esc(e.texte_brut || '');
   if(e.repere && listeReperes(e.repere).length > 3){
     const r = esc(String(e.repere).trim());
@@ -1257,7 +1308,7 @@ function htmlEntree(e, cls){
     (caduc ? '<span class="chip-caduc">Remplac\u00e9e</span>' : '') +
     '<span class="tl-meta">' + esc(e.auteur||'?') + ' \u00b7 ' + fdate(e.cree_le) + '</span></div>' +
     compEntree(e) +
-    '<div class="tl-texte">' + htmlTexteEntree(e) + '</div>' +
+    '<div class="tl-texte' + (htmlNoteStructuree(e) !== null ? ' nt' : '') + '">' + htmlTexteEntree(e) + '</div>' +
     detEntree(e) + piecesEntree(e) + '</div>';
 }
 /* ============================================ NOTIFIER (chantier 136) ==== *
@@ -2133,7 +2184,7 @@ function ouvrirVolet(id){
     '<p class="hint" style="margin:0 0 7px">' + esc(e.auteur||'?') + ' \u00b7 ' + fdate(e.cree_le) +
     (e.so_canonique ? ' \u00b7 ' + esc(e.so_canonique) : '') + '</p>' +
     compEntree(e) +
-    '<div class="tl-texte">' + htmlTexteEntree(e) + '</div>' +
+    '<div class="tl-texte' + (htmlNoteStructuree(e) !== null ? ' nt' : '') + '">' + htmlTexteEntree(e) + '</div>' +
     detEntree(e) + piecesEntree(e);
 
   /* v5.15 (26/11/2026, decision Olivier, cas entretoises SD5 N01A) : une note VISIBLE du client ne part
