@@ -594,8 +594,14 @@ dialog.dlg-large{max-width:960px;width:94vw}
 <script>
 /* ============================================================== CONFIG ==== */
 const APP_NAME = 'FabStory';
-const APP_VERSION = '5.19';
-const APP_DATE = '04/12/2026';
+const APP_VERSION = '5.20';
+const APP_DATE = '08/12/2026';
+/* 5.20 (08/12/2026, demande Olivier, carte Pfeiffer Vacuum P0742 rep. C0004 : relancer le client avec une photo
+   « equivalent D.30 au lieu de D.25, ne se monte pas ») : bloc « Photo ou fichier joint » dans le volet, sur
+   « Relancer le client / en interne » ET sur « Repondre » (reponse recue par mail avec photo). Meme depot que la
+   saisie (fiche-de-vie-piece, recadrage), liste separee (piecesVolet) pour ne pas melanger avec une saisie en cours.
+   Photos envoyees dans le champ photos de fabstory-note (deja accepte par l API pour tous les types).
+   Pas de photo au rapport de fab (decision Olivier 08/12, a revoir plus tard si besoin). */
 /* 5.19 (04/12/2026, decision Olivier, carte CLI195-701801003) : notes internes en liste lisible (htmlNoteStructuree) :
    titre, une ligne par point, libelle a gauche, source en gris, titres de bloc, pied gris, repli au-dela de 8 lignes. */
 /* 5.18 (02/12/2026, decision Olivier, cas MERIO MAA-0010 SO2611-608 : BOM Rev B demandee alors que le dossier etait
@@ -804,6 +810,9 @@ function rendreConcernes(){
 }
 let piecesSaisie = [];                // pieces deposees pour la nouvelle note
 let envoiPiece = false;
+let piecesVolet = [];                 /* 5.20 : pieces deposees dans le volet (relance / reponse) */
+let piecesVoletId = null;             /* entree du volet a laquelle ces pieces appartiennent */
+function piecesDe(cible){ return cible === 'volet' ? piecesVolet : piecesSaisie; }
 
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function el(id){ return document.getElementById(id); }
@@ -2171,6 +2180,7 @@ function ouvrirVolet(id){
   const e = entree(id);
   if(!e) return;
   choisieId = id;
+  if(piecesVoletId !== id){ piecesVolet = []; piecesVoletId = id; }   /* 5.20 */
   const etapes = FICHE.etapes || [];
   const estQuestion = (e.type === 'question_client' || e.type === 'question_interne');
   const chipsMetier = etapes.map(x =>
@@ -2217,7 +2227,7 @@ function ouvrirVolet(id){
         ['so','carte','client'].map(p => '<button class="pastille v-rep-portee" data-portee="' + p + '">' +
           PORTEES_LIBELLES[p] + '</button>').join('') + '</div>';
     }
-    h += '<div id="v-rep-msg" style="min-height:16px"></div>' +
+    h += htmlPiecesVolet() + '<div id="v-rep-msg" style="min-height:16px"></div>' +
       '<button class="btn" onclick="FS.voletRepondre()">Enregistrer la r\u00e9ponse</button>' +
       '<p class="mini" style="margin:7px 0 0">Enregistrez vos r\u00e9ponses et validez le tout quand vous \u00eates pr\u00eat.</p>' +
       '</details>';
@@ -2252,6 +2262,7 @@ function ouvrirVolet(id){
       '<p class="hint" style="margin:0 0 8px">Cette r\u00e9ponse ne convient plus. La relance repart du m\u00eame sujet' +
       (suj ? ' (' + esc(suj) + ')' : '') + '. Cette r\u00e9ponse restera lisible, mais barr\u00e9e.</p>' +
       '<textarea id="v-rel-texte" rows="7">' + esc(pre) + '</textarea>' +
+      htmlPiecesVolet() +
       '<div id="v-rel-msg" style="min-height:16px"></div>' +
       '<button class="btn-p" onclick="FS.voletRelancer()"><i class="ti ti-send"></i> Enregistrer la relance</button>' +
       '<p class="hint" style="margin:7px 0 0">Elle rejoint les questions en attente' +
@@ -2317,6 +2328,7 @@ function ouvrirVolet(id){
   }
 
   el('volet-detail').innerHTML = h;
+  cablerPiecesVolet();   /* 5.20 */
   majAside();
   if(e.type === 'note' && e.visible_client && !e.repond_a) certCharger(e.id); /* v5.16 */
 
@@ -2384,6 +2396,7 @@ FS.voletRepondre = async function(){
     texte = c.libelle + (saisi ? ' \u2014 ' + saisi : '');
   }
   if(!texte){ msg.innerHTML = '<span class="err-msg">Un texte est n\u00e9cessaire.</span>'; return; }
+  if(envoiPiece){ msg.innerHTML = '<span class="err-msg">Une pi\u00e8ce est en cours d\u2019envoi, un instant.</span>'; return; }
   const auteur = auteurOuStop(); if(!auteur) return;
   const porteeBtn = document.querySelector('.v-rep-portee.on');
   msg.innerHTML = '<span class="spin"></span>';
@@ -2394,9 +2407,11 @@ FS.voletRepondre = async function(){
       etape_code: e.etape_code || null,
       so_canonique: e.so_canonique || soCourant(),
       portee_validation: (e.type === 'question_client' && porteeBtn) ? porteeBtn.dataset.portee : null,
+      photos: piecesVolet.map(p => p.chemin),   /* 5.20 */
       source: 'fabstory',
       differer_notif: true
     });
+    piecesVolet = [];
     await recharger(true);
   }catch(err){ msg.innerHTML = '<span class="err-msg">' + esc(err.message) + '</span>'; }
 };
@@ -2407,6 +2422,7 @@ FS.voletRelancer = async function(){
   if(!texte){ msg.innerHTML = '<span class="err-msg">Un texte est n\u00e9cessaire.</span>'; return; }
   if(/\[[^\]]+\]/.test(texte) &&
      !confirm('Le texte contient encore un passage entre crochets \u00e0 compl\u00e9ter.\n\nEnregistrer quand m\u00eame ?')) return;
+  if(envoiPiece){ msg.innerHTML = '<span class="err-msg">Une pi\u00e8ce est en cours d\u2019envoi, un instant.</span>'; return; }
   const auteur = auteurOuStop(); if(!auteur) return;
   const q = entree(e.repond_a) || {};
   msg.innerHTML = '<span class="spin"></span>';
@@ -2419,9 +2435,11 @@ FS.voletRelancer = async function(){
       repere: e.repere || q.repere || null,
       mpn: e.mpn || q.mpn || null,
       lien: e.lien || q.lien || null,
+      photos: piecesVolet.map(p => p.chemin),   /* 5.20 */
       source: 'fabstory',
       differer_notif: true
     });
+    piecesVolet = [];
     await recharger(true);
   }catch(err){ msg.innerHTML = '<span class="err-msg">' + esc(err.message) + '</span>'; }
 };
@@ -3454,62 +3472,93 @@ function compresser(file, maxCote, qualite){
 }
 async function deposerPiece(ev){
   const fichier = ev.target.files && ev.target.files[0];
+  const cible = ev.target.dataset.cible || 'saisie';
   ev.target.value = '';
-  traiterPiece(fichier);
+  traiterPiece(fichier, cible);
 }
 async function deposerPiecePhoto(ev){
   const fichier = ev.target.files && ev.target.files[0];
+  const cible = ev.target.dataset.cible || 'saisie';
   ev.target.value = '';
   if(!fichier) return;
   const blob = await Recadrage.ouvrir(fichier);
   if(!blob) return; /* recadrage annule */
-  traiterPieceRecadree(blob);
+  traiterPieceRecadree(blob, cible);
 }
 /* v4.11 : variante de traiterPiece pour une photo deja recadree/compressee (2400px, q0.85)
    par le module Recadrage -- pas de second passage dans compresser(), sinon double compression
    inutile qui degraderait l image sans raison. */
-async function traiterPieceRecadree(blob){
+async function traiterPieceRecadree(blob, cible){
   if(envoiPiece) return;
-  envoiPiece = true; rendrePieces();
+  envoiPiece = true; rendrePieces(null, cible);
   try{
     const nom = 'photo-' + Date.now() + '.jpg';
     const j = await postJson(BASE + '/fiche-de-vie-piece', { produit_id: P.id, nom: nom });
     const up = await fetch(j.url, { method: 'PUT', headers: { 'Content-Type': j.type }, body: blob });
     if(!up.ok) throw new Error('Envoi refusé par le stockage (' + up.status + ').');
-    piecesSaisie.push({ chemin: j.chemin, nom: nom, type: j.type });
-    envoiPiece = false; rendrePieces();
+    piecesDe(cible).push({ chemin: j.chemin, nom: nom, type: j.type });
+    envoiPiece = false; rendrePieces(null, cible);
   }catch(e){
-    envoiPiece = false; rendrePieces('Photo non déposée : ' + e.message);
+    envoiPiece = false; rendrePieces('Photo non déposée : ' + e.message, cible);
   }
 }
-async function traiterPiece(fichier){
+async function traiterPiece(fichier, cible){
   if(!fichier || envoiPiece) return;
-  envoiPiece = true; rendrePieces();
+  envoiPiece = true; rendrePieces(null, cible);
   try{
     const j = await postJson(BASE + '/fiche-de-vie-piece', { produit_id: P.id, nom: fichier.name || 'piece' });
     const corps = await compresser(fichier);
     /* Le type vient de l EXTENSION (deduit par n8n), pas du navigateur */
     const up = await fetch(j.url, { method: 'PUT', headers: { 'Content-Type': j.type }, body: corps });
     if(!up.ok) throw new Error('Envoi refusé par le stockage (' + up.status + ').');
-    piecesSaisie.push({ chemin: j.chemin, nom: fichier.name, type: j.type });
-    envoiPiece = false; rendrePieces();
+    piecesDe(cible).push({ chemin: j.chemin, nom: fichier.name, type: j.type });
+    envoiPiece = false; rendrePieces(null, cible);
   }catch(e){
-    envoiPiece = false; rendrePieces('Pièce non déposée : ' + e.message);
+    envoiPiece = false; rendrePieces('Pièce non déposée : ' + e.message, cible);
   }
 }
-function rendrePieces(erreur){
-  const z = el('zone-pieces'); if(!z) return;
+function rendrePieces(erreur, cible){
+  const z = el(cible === 'volet' ? 'v-zone-pieces' : 'zone-pieces'); if(!z) return;
   let h = '';
   if(envoiPiece) h += '<p class="hint" style="margin:6px 0 0"><span class="spin"></span> Envoi en cours…</p>';
   if(erreur) h += '<p class="err-msg" style="margin:6px 0 0">' + esc(erreur) + '</p>';
-  piecesSaisie.forEach((p, i) => {
+  piecesDe(cible).forEach((p, i) => {
     h += '<div class="piece-ligne"><i class="ti ' + (/^image\//.test(p.type)?'ti-photo':'ti-file-text') + '"></i>' +
       '<span style="flex:1">' + esc(p.nom) + '</span>' +
-      '<button class="btn-lien" onclick="FS.retirerPiece(' + i + ')">retirer</button></div>';
+      '<button class="btn-lien" onclick="FS.retirerPiece(' + i + ',\'' + (cible === 'volet' ? 'volet' : 'saisie') + '\')">retirer</button></div>';
   });
   z.innerHTML = h;
 }
-FS.retirerPiece = function(i){ piecesSaisie.splice(i, 1); rendrePieces(); };
+FS.retirerPiece = function(i, cible){ piecesDe(cible).splice(i, 1); rendrePieces(null, cible); };
+/* 5.20 : bloc pieces du volet (relance / reponse), meme mecanisme que la saisie */
+function htmlPiecesVolet(){
+  return '<details class="replis"' + (piecesVolet.length ? ' open' : '') + ' style="margin:6px 0 4px"><summary>Photo ou fichier joint</summary>' +
+    '<div class="dropzone" id="v-drop-piece">Glissez un fichier ici, ou cliquez pour parcourir' +
+    '<input type="file" id="v-note-piece" data-cible="volet" accept="image/*,.pdf,.xls,.xlsx,.csv,.txt,.zip" style="display:none"></div>' +
+    '<button type="button" class="btn-s" id="v-btn-piece-photo" style="margin-top:6px">\ud83d\udcf7 Photo (avec recadrage)</button>' +
+    '<input type="file" id="v-note-piece-photo" data-cible="volet" accept="image/*" capture="environment" style="display:none">' +
+    '<div id="v-zone-pieces"></div></details>';
+}
+function cablerPiecesVolet(){
+  const np = el('v-note-piece'); if(!np) return;
+  np.onchange = deposerPiece;
+  const npp = el('v-note-piece-photo');
+  if(npp) npp.onchange = deposerPiecePhoto;
+  const bpp = el('v-btn-piece-photo');
+  if(bpp) bpp.onclick = () => el('v-note-piece-photo').click();
+  const dz = el('v-drop-piece');
+  if(dz){
+    dz.onclick = () => el('v-note-piece').click();
+    dz.ondragover = ev => { ev.preventDefault(); dz.classList.add('survol'); };
+    dz.ondragleave = () => dz.classList.remove('survol');
+    dz.ondrop = ev => {
+      ev.preventDefault(); dz.classList.remove('survol');
+      const fic = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+      if(fic) traiterPiece(fic, 'volet');
+    };
+  }
+  rendrePieces(null, 'volet');
+}
 FS.ouvrirPiece = function(chemin){
   /* onglet ouvert AVANT l appel asynchrone, sinon bloque comme pop-up */
   const w = window.open('', '_blank');
