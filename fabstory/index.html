@@ -215,6 +215,13 @@ label.lbl{font-size:12.5px;font-weight:600;color:var(--info-txt);display:block;m
 .fil-so::after{content:'';flex:1;height:1px;background:var(--border)}
 .fil-so.courant{color:var(--accent)}
 .fil-so .n{font-weight:400;color:var(--text3);text-transform:none;letter-spacing:0}
+/* 5.22 : indices -- anciens en grise avec leur date, l actuel en avant ; indice de chaque commande dans son titre */
+.badge-indice .ind-old{font-weight:400;color:var(--text3);opacity:.75;font-size:11px}
+.badge-indice .ind-old small{font-size:10px}
+.badge-indice .ind-sep{color:var(--text3);font-weight:400}
+.badge-indice .ind-cur{font-weight:700}
+.fil-so .ind-so{text-transform:none;letter-spacing:0;font-weight:600;color:var(--info-txt);background:var(--info-bg);border-radius:999px;padding:0 7px}
+.fil-so .ind-so.deduit{font-weight:400;opacity:.8}
 /* 5.21 : commandes repliables */
 .grp-so>summary{cursor:pointer;list-style:none}
 .grp-so>summary::-webkit-details-marker{display:none}
@@ -599,8 +606,12 @@ dialog.dlg-large{max-width:960px;width:94vw}
 <script>
 /* ============================================================== CONFIG ==== */
 const APP_NAME = 'FabStory';
-const APP_VERSION = '5.21';
+const APP_VERSION = '5.22';
 const APP_DATE = '15/12/2026';
+/* 5.22 (15/12/2026, go Olivier : « ajouter un indice sans effacer le precedent mais en le mettant en grise ... qu on sache
+   quel SO = quel indice ») : le badge Indice montre tout l historique -- anciens indices en grise avec leur date, l actuel
+   en avant, toujours le + -- et chaque commande du fil porte son indice dans son titre (« (deduit) » quand il n a ete
+   saisi ni au devis ni a la commande mais deduit des dates). Source : indices_carte (API FabStory v0.31). */
 /* 5.21 (15/12/2026, go Olivier) : fil groupe par commande et repliable -- la commande en cours ouverte, les
    anciennes repliees (un clic les ouvre, rien de memorise) ; plus de groupe « Sans commande » (la base rattache
    chaque entree au SO en cours de sa carte). */
@@ -1121,19 +1132,33 @@ FS.fournReafficher = async function(id){
 
 function htmlIndice(){
   const ind = FICHE.indice_courant;
-  const hist = FICHE.indices || [];
+  const ic = FICHE.indices_carte || {};
+  const hist = (ic.historique && ic.historique.length) ? ic.historique : (FICHE.indices || []);
   let titre;
   if(hist.length){
-    titre = hist.map(i => 'Indice ' + i.indice + ' depuis le ' + fjour(i.depuis_le)).join('\n');
+    titre = hist.map(i => 'Indice ' + i.indice + (i.depuis_le ? ' depuis le ' + fjour(i.depuis_le) : '')).join('\n');
   } else if(FICHE.indice_source === 'so'){
     titre = 'Indice issu de la derni\u00e8re commande (non historis\u00e9) \u2014 le + l historisera au prochain changement';
   } else {
     titre = 'Aucun indice renseign\u00e9 pour cette carte';
   }
+  /* 5.22 : anciens indices en grise avec leur date, l actuel en avant (le dernier de l historique a defaut) */
+  const cur = ind || (hist.length ? hist[hist.length - 1].indice : null);
+  const anciens = hist.filter(i => i.indice !== cur);
+  const chips = anciens.map(i => '<span class="ind-old" title="Indice ' + esc(i.indice) + (i.depuis_le ? ' depuis le ' + esc(fjour(i.depuis_le)) : '') + '">' +
+    esc(i.indice) + (i.depuis_le ? ' <small>' + esc(fjour(i.depuis_le)) + '</small>' : '') + '</span><span class="ind-sep">\u203a</span>').join('');
   return '<span class="badge-indice" title="' + esc(titre) + '">' +
-    '<i class="ti ti-versions"></i>Indice ' + (ind ? esc(ind) : '\u2014') +
+    '<i class="ti ti-versions"></i>Indice ' + chips + '<span class="ind-cur">' + (cur ? esc(cur) : '\u2014') + '</span>' +
     (FICHE.indice_source === 'so' ? '<span style="font-weight:400;font-size:10.5px">\u00a0(SO)</span>' : '') +
     '<button class="plus" title="Nouvel indice" onclick="FS.ouvrirIndice()">+</button></span>';
+}
+/* 5.22 : indice d une commande (indices_carte.so) pour le titre de son groupe dans le fil */
+function htmlIndiceSo(so){
+  const l = ((FICHE.indices_carte || {}).so || []).find(x => x.so === so);
+  if(!l || !l.indice) return '';
+  const ded = l.source === 'deduit';
+  const src = ded ? 'd\u00e9duit des dates (ni saisi au devis ni \u00e0 la commande)' : (l.source === 'commande' ? 'lu sur le bon de commande' : 'saisi au devis');
+  return ' <span class="ind-so' + (ded ? ' deduit' : '') + '" title="Indice ' + esc(l.indice) + ' \u2014 ' + src + '">Indice ' + esc(l.indice) + (ded ? ' (d\u00e9duit)' : '') + '</span>';
 }
 function htmlLien(){
   const l = FICHE.lien_luminovo;
@@ -1504,7 +1529,7 @@ function rendreFiche(){
       if(!multi || !k) return corps;
       const titre = k === soCur ? 'Commande en cours \u2014 ' + esc(k) : 'Commande ' + esc(k);
       return '<details class="grp-so"' + ((filtreActif || k === ouverte) ? ' open' : '') + '><summary class="fil-so' +
-        (k === soCur ? ' courant' : '') + '">' + titre + ' <span class="n">(' + groupes[k].length + ')</span></summary>' +
+        (k === soCur ? ' courant' : '') + '">' + titre + htmlIndiceSo(k) + ' <span class="n">(' + groupes[k].length + ')</span></summary>' +
         corps + '</details>';
     }).join('');
   }

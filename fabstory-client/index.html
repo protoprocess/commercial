@@ -62,6 +62,11 @@
   .hero-lib { font-size: 15px; font-weight: 600; color: var(--text2); }
   .badge { display: inline-flex; align-items: center; gap: 5px; border-radius: 20px; padding: 3px 11px; font-size: 12px; font-weight: 600; }
   .badge-indice { background: var(--info-bg); color: var(--info-txt); }
+  /* v0.61 : anciens indices en grise avec leur date, l actuel en avant ; indice de chaque commande dans son titre */
+  .badge-indice .ind-old { font-weight: 400; opacity: .6; font-size: .9em; }
+  .badge-indice .ind-sep { opacity: .6; margin: 0 4px; }
+  .badge-indice .ind-cur { font-weight: 700; }
+  .fil-so .ind-so { font-weight: 600; font-size: 12px; color: var(--info-txt); background: var(--info-bg); border-radius: 999px; padding: 0 8px; }
   #hero { position: relative; }
   .btn-bom { position: absolute; top: 16px; right: 18px; display: inline-flex; flex-direction: column; align-items: center; gap: 5px; text-decoration: none; padding: 9px 16px; border: 1px solid #cdeaf1; background: transparent; border-radius: var(--radius-lg); }
   .btn-bom img { width: 36px; height: 36px; object-fit: contain; transition: transform 0.12s ease; }
@@ -582,8 +587,11 @@
    deja ete filtre visible_client en SQL — elle n'a rien a cacher elle-meme.
    ========================================================================= */
 const APP_NAME = "FabStory Client";
-const APP_VERSION = "0.60";
+const APP_VERSION = "0.61";
 const APP_DATE = "15/12/2026";
+/* v0.61 (15/12/2026, go Olivier : indice clair et visible, l ancien en grise, quel SO = quel indice) : le badge
+   Indice montre les anciens indices en grise avec leur date et l actuel en avant ; chaque commande de l historique
+   porte son indice dans son titre. Source : indices_carte (API client v0.20). Pas de mention « deduit » cote client. */
 /* v0.60 (15/12/2026, go Olivier) : historique groupe par commande et repliable -- la commande en cours
    ouverte, les anciennes repliees (un clic les ouvre, rien de memorise) ; plus de groupe « sans commande ».
    A l impression, tout s ouvre avant le PDF (qui ne garde de toute facon que la commande en cours). */
@@ -1495,9 +1503,14 @@ function rendreHero(r) {
   document.getElementById("inspSous").textContent = document.getElementById("printSous").textContent;
   document.getElementById("inspDate").innerHTML = document.getElementById("printDate").innerHTML;
   document.getElementById("printPied").textContent = "Proto Process \u00b7 766 chemin des Houches, 74500 Maxilly-sur-L\u00e9man \u00b7 +33 (0)4 50 92 19 54 \u00b7 " + t("print_page") + " " + [p.nom_client, refPourTitre].filter(Boolean).join(" ");
-  if (r.indice_courant) {
+  /* v0.61 : historique des indices -- anciens en grise avec leur date, l actuel en avant */
+  const histInd = ((r.indices_carte || {}).historique) || [];
+  const curInd = r.indice_courant || (histInd.length ? histInd[histInd.length - 1].indice : null);
+  if (curInd) {
     const b = document.getElementById("heroIndice");
-    b.textContent = t("indice") + r.indice_courant;
+    b.innerHTML = esc(t("indice")) + histInd.filter(function (i) { return i.indice !== curInd; }).map(function (i) {
+      return '<span class="ind-old">' + esc(i.indice) + (i.depuis_le ? " (" + esc(fmtDate(i.depuis_le)) + ")" : "") + '</span><span class="ind-sep">\u203a</span>';
+    }).join("") + '<span class="ind-cur">' + esc(curInd) + "</span>";
     b.style.display = "inline-flex";
   }
   /* Lien BOM (Luminovo) : uniquement si c est une vraie URL — un texte libre
@@ -2067,7 +2080,9 @@ function rendreFil(r) {
         if (k === soOuvert) grp.open = true;
         const sep = document.createElement("summary");
         sep.className = "fil-so" + ((SO_CIBLE && k === SO_CIBLE) ? " courant" : "");
+        const indSo = (((r.indices_carte || {}).so) || []).filter(function (x) { return x.so === k; })[0];
         sep.innerHTML = esc((SO_CIBLE && k === SO_CIBLE) ? t("so_en_cours") + " " + k : t("commande") + " " + k) +
+          (indSo && indSo.indice ? ' <span class="ind-so">' + esc(t("indice") + indSo.indice) + "</span>" : "") +
           ' <span class="n">(' + compte[k] + ")</span>";
         grp.appendChild(sep);
         fil.appendChild(grp);
