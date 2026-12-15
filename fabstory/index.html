@@ -1248,7 +1248,7 @@ FS.deplierRep = function(ev, b){
    🟢 delai R/C, 🔵 a la commande, 👁 vu en interne, ❓ questions, 🔧/👀 ecarts), document cite a droite avec sa page.
    Le texte enregistre ne change pas. */
 const NT_BLOCS = [['\u{1F4E6}','fourn','Fournitures client'],['\u{1F534}','rouge',''],['\u{1F7E0}','orange',''],['\u{1F7E2}','vert',''],['\u{1F535}','bleu',''],['\u{1F441}','vu',''],['❓','question',''],['\u{1F527}','orange',''],['\u{1F440}','orange',''],['\u{1F6E0}','geste',''],['\u26AA','rappel','']];
-const RE_DOC = /\s*\(((?:détail\s*:\s*)?[^()]*?(?:\.(?:pdf|xlsx?|csv|txt|docx?|zip)\b[^()]*|fichier de placement|fiche de départ|Luminovo|BOM client[^()]*|plan[^()]*p\.\s*\d+[^()]*))\)\s*$/i;
+const RE_DOC = /\s*\(((?:détail\s*:\s*)?[^()]*?(?:\.(?:pdf|xlsx?|csv|txt|docx?|zip)\b[^()]*|fichier de placement|fiche de départ|Luminovo|BOM(?: client)?[^()]*|plan[^()]*p\.\s*\d+[^()]*))\)\s*$/i;
 function ntDoc(d){
   d = String(d).replace(/^détail\s*:\s*/i, '').replace(/\s+page\s+(\d+)/i, ' p.$1');
   const ico = /\.(pdf|xlsx?|csv|docx?|txt|zip)\b/i.test(d) ? 'ti-file-text' : /luminovo/i.test(d) ? 'ti-external-link' : 'ti-file';
@@ -1283,7 +1283,11 @@ function htmlNoteStructuree(e){
     let tt = b ? l.slice(b[0].length).replace(/^️?\s*/, '') : l, sous = '';
     const s = tt.match(/^(.+?)\s+—\s+(.+)$/) || tt.match(/^(.+?)\s*:\s+(.+)$/);
     if(s){ tt = s[1]; sous = s[2]; }
-    tt = tt.charAt(0) + tt.slice(1).toLowerCase().replace(/\bbom\b/g, 'BOM').replace(/\bpcb\b/g, 'PCB').replace(/\bmouser\b/g, 'Mouser').replace(/\bdigikey\b/g, 'DigiKey').replace(/\bluminovo\b/g, 'Luminovo');
+    const par = tt.indexOf(' ('); const fin = par > 0 ? tt.slice(par) : ''; tt = par > 0 ? tt.slice(0, par) : tt;
+    const ACR = ['BOM','PCB','RX','SO','IPC','AOI','NPTH','DNP','CMS','R/C','PP','MPN','IPN','BGA'];
+    tt = tt.split(' ').map(w => (w.length > 1 && w === w.toUpperCase() && /[A-ZÀ-Ý]/.test(w) && !ACR.includes(w.replace(/[^A-Z/]/g, ''))) ? w.toLowerCase() : w).join(' ');
+    tt = tt.charAt(0).toUpperCase() + tt.slice(1);
+    tt += fin;
     fermer();
     h += '<div class="nt-bloc ' + (b ? 'b-' + b[1] : 'b-neutre') + '"><div class="nt-sec"><span class="nt-pt"></span>' + esc(tt) + (sous ? '<span class="nt-sous">' + esc(sous) + '</span>' : '') + '</div>';
     ouvert = true;
