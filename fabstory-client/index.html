@@ -299,6 +299,11 @@
   .fil-so.courant { color: var(--accent-fonce); }
   .fil-so.courant::after { background: var(--accent); }
   .fil-so .n { font-weight: 400; color: var(--text3); font-size: 12px; }
+  /* v0.60 : commandes repliables */
+  .grp-so > summary { cursor: pointer; list-style: none; }
+  .grp-so > summary::-webkit-details-marker { display: none; }
+  .grp-so > summary::before { content: "\25B8"; display: inline-block; width: 12px; transition: transform .15s; }
+  .grp-so[open] > summary::before { transform: rotate(90deg); }
   .f08-inspection td, .f08-inspection th { background: var(--surface2); border-color: var(--border2); color: var(--text); }
   .f08-inspection .f08-fort { color: var(--pp-blue); }
   .f08-obs-cell { color: var(--text3); font-size: 11.5px; font-style: italic; }
@@ -577,8 +582,11 @@
    deja ete filtre visible_client en SQL — elle n'a rien a cacher elle-meme.
    ========================================================================= */
 const APP_NAME = "FabStory Client";
-const APP_VERSION = "0.59";
-const APP_DATE = "03/12/2026";
+const APP_VERSION = "0.60";
+const APP_DATE = "15/12/2026";
+/* v0.60 (15/12/2026, go Olivier) : historique groupe par commande et repliable -- la commande en cours
+   ouverte, les anciennes repliees (un clic les ouvre, rien de memorise) ; plus de groupe « sans commande ».
+   A l impression, tout s ouvre avant le PDF (qui ne garde de toute facon que la commande en cours). */
 /* v0.59 (03/12/2026, go Olivier, consommation n8n) : les photos (dessus/dessous et photos du
    fil) arrivent en liens signes (6 h) DANS la reponse du fil (API 0.4, workflow v0.19). Avant,
    chaque image etait un appel n8n (fabstory-client-photo), face absente comprise (404), et le
@@ -680,6 +688,12 @@ function majRapportVide() {
   const unVisible = (ops && ops.style.display !== "none") || (conf && conf.style.display !== "none") || (ph && ph.style.display !== "none") || (cart && cart.style.display !== "none");
   vide.style.display = unVisible ? "none" : "block";
 }
+window.addEventListener("beforeprint", function () {   /* v0.60 */
+  document.querySelectorAll("details.grp-so:not([open])").forEach(function (d) { d.open = true; d.dataset.ferme = "1"; });
+});
+window.addEventListener("afterprint", function () {
+  document.querySelectorAll('details.grp-so[data-ferme="1"]').forEach(function (d) { d.open = false; delete d.dataset.ferme; });
+});
 document.getElementById("verBadge").textContent = "v" + APP_VERSION + " \u2014 " + APP_DATE;
 document.getElementById("pied").textContent = APP_NAME + " v" + APP_VERSION + " — " + APP_DATE + " · Proto Process";
 document.title = "Suivi des projets · " + APP_NAME + " v" + APP_VERSION;
@@ -1989,7 +2003,19 @@ function rendreFil(r) {
      groupe par COMMANDE (SO cible en tete, autres SO par recence, sans commande en
      dernier). Le PDF ne garde que la commande en cours : les autres groupes portent
      .hors-so (masque a l impression). Sans SO cible connu : un seul groupe, sans titre. */
-  const cleSo = function (e) { return e.so_canonique || ""; };
+  /* v0.60 (15/12/2026, go Olivier) : plus de groupe « sans commande » -- la base rattache toute entree au SO
+     en cours de sa carte. Filet : une entree encore sans SO, sur une carte qui en a, va dans la commande
+     en cours (a defaut la plus recente). */
+  const derniereParSo = {};
+  racines.forEach(function (e) {
+    if (!e.so_canonique) return;
+    const d = new Date(e.cree_le).getTime();
+    if (!derniereParSo[e.so_canonique] || d > derniereParSo[e.so_canonique]) derniereParSo[e.so_canonique] = d;
+  });
+  const sosConnus = Object.keys(derniereParSo);
+  const soOrphelin = !sosConnus.length ? "" : ((SO_CIBLE && derniereParSo.hasOwnProperty(SO_CIBLE)) ? SO_CIBLE
+    : sosConnus.sort(function (a, b) { return derniereParSo[b] - derniereParSo[a]; })[0]);
+  const cleSo = function (e) { return e.so_canonique || soOrphelin; };
   const recence = {};
   racines.forEach(function (e) {
     const k = cleSo(e), d = new Date(e.cree_le).getTime();
@@ -2016,7 +2042,11 @@ function rendreFil(r) {
   const nbSo = Object.keys(recence).length;
   /* v0.42 : des qu un SO courant est connu, les titres de groupe s affichent toujours
      (meme un seul groupe) -- sinon on ne voit pas que l historique est ANTERIEUR. */
-  const multi = !!SO_CIBLE || nbSo > 1 || (nbSo === 1 && !recence.hasOwnProperty(""));
+  const multi = sosConnus.length > 0;
+  /* v0.60 : chaque commande se replie ; seule la commande en cours est ouverte (a defaut la plus recente).
+     Rien n est memorise ; a l impression tout s ouvre (le PDF masque deja les autres commandes). */
+  const soOuvert = (SO_CIBLE && recence.hasOwnProperty(SO_CIBLE)) ? SO_CIBLE : (racines.length ? cleSo(racines[0]) : "");
+  let conteneur = fil;
   const compte = {};
   racines.forEach(function (e) { compte[cleSo(e)] = (compte[cleSo(e)] || 0) + 1; });
   fil.innerHTML = "";
@@ -2031,11 +2061,20 @@ function rendreFil(r) {
     if (multi && k !== soCourantGrp) {
       soCourantGrp = k;
       metierCourant = null;
-      const sep = document.createElement("div");
-      sep.className = "fil-so" + ((SO_CIBLE && k === SO_CIBLE) ? " courant" : "");
-      sep.innerHTML = esc(k ? ((SO_CIBLE && k === SO_CIBLE) ? t("so_en_cours") + " " + k : t("commande") + " " + k) : t("so_sans")) +
-        ' <span class="n">(' + compte[k] + ")</span>";
-      fil.appendChild(sep);
+      if (k) {
+        const grp = document.createElement("details");
+        grp.className = "grp-so";
+        if (k === soOuvert) grp.open = true;
+        const sep = document.createElement("summary");
+        sep.className = "fil-so" + ((SO_CIBLE && k === SO_CIBLE) ? " courant" : "");
+        sep.innerHTML = esc((SO_CIBLE && k === SO_CIBLE) ? t("so_en_cours") + " " + k : t("commande") + " " + k) +
+          ' <span class="n">(' + compte[k] + ")</span>";
+        grp.appendChild(sep);
+        fil.appendChild(grp);
+        conteneur = grp;
+      } else {
+        conteneur = fil;
+      }
     }
     const m = METIERS.indexOf(e.metier) >= 0 ? e.metier : "ASSEMBLAGE";
     if (m !== metierCourant) {
@@ -2043,7 +2082,7 @@ function rendreFil(r) {
       const titre = document.createElement("div");
       titre.className = "fil-metier" + (horsSo ? " hors-so" : "");
       titre.textContent = t("metier_" + m.toLowerCase());
-      fil.appendChild(titre);
+      conteneur.appendChild(titre);
     }
     const bloc = document.createElement("div");
     bloc.className = "carte entree" + (e.type === "indice" ? " indice-evt" : "") + (horsSo ? " hors-so" : "");
@@ -2097,7 +2136,7 @@ function rendreFil(r) {
     } else {
       bloc.innerHTML = plein;
     }
-    fil.appendChild(bloc);
+    conteneur.appendChild(bloc);
   });
   fil.appendChild(notePrint);
 }
