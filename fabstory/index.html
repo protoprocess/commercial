@@ -153,6 +153,32 @@ textarea{resize:vertical;min-height:64px}
 .tl-entree.caduque .tl-texte{text-decoration:line-through;text-decoration-color:var(--text3)}
 .chip-caduc{background:var(--amber-bg);color:var(--amber-badge);border-radius:999px;padding:1px 8px;font-size:11px;font-weight:500}
 .tl-entree.indice-evt{background:var(--info-bg);border-color:var(--info)}
+/* 5.24 : controle CMS lisible (une ligne par defaut) + bandeau fab precedente */
+.cc-titre{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+.cc-titre b{font-size:14px;color:var(--text)}
+.cc-titre span{font-size:12.5px;color:var(--text2)}
+.cc-comptes{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 9px}
+.cc-pill{font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 9px}
+.cc-pill.k-afaire{background:var(--amber-bg);color:var(--amber-badge)}
+.cc-pill.k-attente,.cc-pill.k-laisse{background:var(--surface2);color:var(--text2)}
+.cc-pill.k-nc{background:var(--red-bg);color:var(--red-badge)}
+.cc-pill.k-ok{background:var(--green-bg);color:var(--green-badge)}
+.cc-tab{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px}
+.cc-tab th{font-weight:500;color:var(--text3);font-size:11.5px;text-align:left;padding:3px 6px 3px 0}
+.cc-tab td{border-top:1px solid var(--border);padding:6px 6px 6px 0;vertical-align:top;overflow-wrap:anywhere}
+.cc-tab .rep{font-family:ui-monospace,Menlo,monospace;font-weight:600;color:var(--text)}
+.cc-tab .mpn{color:var(--text2)}
+.cc-tab .k-afaire{color:var(--amber-badge);font-weight:600}
+.cc-tab .k-attente,.cc-tab .k-laisse{color:var(--text2)}
+.cc-tab .k-nc{color:var(--red-badge);font-weight:600}
+.cc-tab .k-ok{color:var(--green-badge)}
+.cc-tab .solde{font-size:11px;color:var(--green-badge);margin-left:4px}
+.cc-com{margin-top:8px}
+.cc-com summary{cursor:pointer;font-size:12px;color:var(--text2)}
+.cc-com div{font-size:12.5px;color:var(--text2);padding:3px 0 3px 14px}
+.cc-com div b{color:var(--text);font-family:ui-monospace,Menlo,monospace}
+.fab-prec{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--amber-bg);border:1px solid #ecd3a8;border-radius:var(--radius);padding:8px 12px;margin:0 0 9px;font-size:12.5px;color:var(--amber-badge)}
+.fab-prec button{margin-left:auto}
 .tl-reponse{margin-left:26px;position:relative}
 .tl-reponse::before{content:'\21b3';position:absolute;left:-19px;top:10px;color:var(--text3)}
 .tl-tete{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px}
@@ -621,8 +647,15 @@ dialog.dlg-large{max-width:960px;width:94vw}
 <script>
 /* ============================================================== CONFIG ==== */
 const APP_NAME = 'FabStory';
-const APP_VERSION = '5.23';
-const APP_DATE = '15/12/2026';
+const APP_VERSION = '5.24';
+const APP_DATE = '17/12/2026';
+/* 5.24 (17/12/2026, go Olivier : « c est moche, pas du tout bien presente, ne donne pas envie d y relire ») : CONTROLE CMS
+   LISIBLE. L entree du Controle CMS (Valerie) n affiche plus le texte d un seul bloc : elle lit le controle et ses defauts
+   (champ controle, API FabStory v0.33) -- en-tete (cartes controlees, nombre de defauts, ce qui reste a faire), une ligne
+   par defaut (type, repere et reference, cartes touchees et leurs n°, suite en couleur : orange a faire, gris attente
+   piece, rouge NC, vert regle), commentaires de Valerie replies. Le texte enregistre ne change pas ; une entree sans
+   controle rattache garde l ancien affichage. A la refab, un bandeau en tete de la commande en cours rappelle les defauts
+   du dernier controle d une commande precedente (« Voir » ouvre l entree). */
 /* 5.23 (15/12/2026, go Olivier, cas NIO SO2612-687 : « FabStory un peu bordelique », maquette validee) : NOTES INTERNES DE DEVIS.
    Rendu en 3 colonnes (sujet · geste · document cite avec sa page), blocs titres avec un liseré de couleur par nature
    (fournitures bleu PP, a la commande orange, sans offre rouge, delai R/C vert, vu en interne gris ; note methodes : gestes
@@ -1390,16 +1423,88 @@ function passeFiltre(e){
    reste lisible mais barree — elle n est plus la consigne opposable. */
 function htmlEntree(e, cls){
   const caduc = !!e.caduque_par;
+  const cc = htmlControleCms(e);
   return '<div class="tl-entree ' + (cls||'') + (e.type==='indice'?' indice-evt':'') +
     (caduc?' caduque':'') +
-    (e.id===choisieId?' choisie':'') + '" onclick="ouvrirVolet(' + e.id + ')">' +
+    (e.id===choisieId?' choisie':'') + '" id="ent-' + Number(e.id) + '" onclick="ouvrirVolet(' + e.id + ')">' +
     '<div class="tl-tete">' + chipsEntree(e, false) +
     (caduc ? '<span class="chip-caduc">Remplac\u00e9e</span>' : '') +
     '<span class="tl-meta">' + esc(e.auteur||'?') + ' \u00b7 ' + fdate(e.cree_le) + '</span></div>' +
-    compEntree(e) +
-    '<div class="tl-texte' + (htmlNoteStructuree(e) !== null ? ' nt' : '') + '">' + htmlTexteEntree(e) + '</div>' +
+    (cc !== null ? cc :
+      compEntree(e) +
+      '<div class="tl-texte' + (htmlNoteStructuree(e) !== null ? ' nt' : '') + '">' + htmlTexteEntree(e) + '</div>') +
     detEntree(e) + piecesEntree(e) + '</div>';
 }
+/* 5.24 : controle CMS de Valerie, lu depuis ses defauts (pas depuis le texte). null = pas de controle rattache. */
+const CC_CATEG = { sens:'Sens', composant_manquant:'Manquant', billes:'Billes', boitier:'Bo\u00eetier', soudure:'Soudure',
+  decale:'D\u00e9cal\u00e9', pont:'Pont de soudure', autre:'Autre' };
+function ccClasse(d){
+  if(d.soldee_le) return 'k-ok';
+  const a = String(d.action || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if(a.includes('ATTENTE')) return 'k-attente';
+  if(/(^|\W)NC(\W|$)/.test(a)) return 'k-nc';
+  if(a.includes('A REPRENDRE') || a.includes('REPRIS AU TRAD')) return 'k-afaire';
+  if(a.includes('LAISSE')) return 'k-laisse';
+  return 'k-ok';
+}
+const CC_LIB = { 'k-afaire':'\u00e0 reprendre', 'k-attente':'en attente', 'k-laisse':'laiss\u00e9 en l\u2019\u00e9tat', 'k-nc':'NC pour cette prod', 'k-ok':'r\u00e9gl\u00e9' };
+/* un repere ecrit en toutes lettres (\u00ab tous les condos\u2026 \u00bb) n est pas mis en police de repere */
+const ccRepCode = r => !/[a-z\u00e0-\u00ff]{3,}/.test(String(r || ''));
+function htmlControleCms(e){
+  const c = e && e.controle;
+  if(!c) return null;
+  const defs = c.defauts || [];
+  const concl = { rien_a_signaler:'Rien \u00e0 signaler', retouches_sans_signalement:'Quelques retouches, rien de particulier' };
+  let h = '<div class="cc-titre"><b>Contr\u00f4le CMS</b><span>' +
+    (c.qte_controlee && c.qte_lot ? c.qte_controlee + '/' + c.qte_lot + ' carte' + (c.qte_lot > 1 ? 's' : '') + ' contr\u00f4l\u00e9e' + (c.qte_controlee > 1 ? 's' : '') + ' \u00b7 ' : '') +
+    (defs.length ? defs.length + ' d\u00e9faut' + (defs.length > 1 ? 's' : '') : esc(concl[c.conclusion] || 'Termin\u00e9')) +
+    (c.rx === 'interne' ? ' \u00b7 RX interne' : c.rx === 'cliches_client' ? ' \u00b7 RX, clich\u00e9s client' : '') +
+    (c.lot_termine === false ? ' \u00b7 lot non termin\u00e9' : '') + '</span></div>';
+  if(defs.length){
+    const n = {};
+    defs.forEach(d => { const k = ccClasse(d); n[k] = (n[k] || 0) + 1; });
+    h += '<div class="cc-comptes">' + ['k-afaire','k-attente','k-laisse','k-nc','k-ok'].filter(k => n[k]).map(k =>
+      '<span class="cc-pill ' + k + '">' + n[k] + ' ' + CC_LIB[k] + '</span>').join('') + '</div>';
+    h += '<table class="cc-tab"><colgroup><col style="width:17%"><col style="width:33%"><col style="width:18%"><col style="width:32%"></colgroup>' +
+      '<tr><th>D\u00e9faut</th><th>Rep\u00e8re \u00b7 r\u00e9f.</th><th>Cartes</th><th>Suite</th></tr>' +
+      defs.map(d => {
+        const k = ccClasse(d);
+        const cartes = (d.qte != null ? d.qte + (d.qte_lot ? '/' + d.qte_lot : '') : '') + (d.numeros_serie ? ' \u00b7 n\u00b0 ' + d.numeros_serie : '');
+        return '<tr><td>' + esc(CC_CATEG[d.categorie] || String(d.categorie || '').replace(/_/g, ' ')) + '</td>' +
+          '<td>' + (d.repere ? (ccRepCode(d.repere) ? '<span class="rep">' + htmlReperes(d.repere) + '</span> ' : esc(d.repere) + ' ') : '') + (d.mpn ? '<span class="mpn">' + esc(d.mpn) + '</span>' : '') + '</td>' +
+          '<td>' + esc(cartes) + '</td>' +
+          '<td><span class="' + k + '">' + esc(d.action || '') + '</span>' + (d.soldee_le ? '<span class="solde">sold\u00e9</span>' : '') + '</td></tr>';
+      }).join('') + '</table>';
+  }
+  const coms = defs.filter(d => d.texte);
+  if(coms.length || c.commentaire){
+    h += '<details class="cc-com" onclick="event.stopPropagation()"><summary>Voir les commentaires de ' + esc(e.auteur || 'Val\u00e9rie') +
+      ' (' + (coms.length + (c.commentaire ? 1 : 0)) + ')</summary>' +
+      (c.commentaire ? '<div>' + esc(c.commentaire) + '</div>' : '') +
+      coms.map(d => '<div>' + (d.repere && ccRepCode(d.repere) ? '<b>' + esc(String(d.repere).slice(0, 40)) + '</b> \u00b7 ' : '') + esc(d.texte) + '</div>').join('') +
+      '</details>';
+  }
+  return h;
+}
+/* 5.24 : a la refab, bandeau en tete de la commande en cours : defauts du dernier controle d une commande precedente */
+function htmlFabPrecedente(soCur){
+  if(!soCur) return '';
+  const l = ((FICHE && FICHE.entrees) || []).filter(e => e.controle && (e.controle.defauts || []).length && e.so_canonique && e.so_canonique !== soCur)
+    .sort((a, b) => new Date(b.cree_le) - new Date(a.cree_le));
+  if(!l.length) return '';
+  const e = l[0], n = e.controle.defauts.length;
+  return '<div class="fab-prec"><i class="ti ti-history"></i> Fab pr\u00e9c\u00e9dente <b>' + esc(e.so_canonique) + '</b> : ' +
+    n + ' d\u00e9faut' + (n > 1 ? 's' : '') + ' au contr\u00f4le CMS du ' + fdate(e.cree_le) +
+    '<button class="btn-s" onclick="FS.voirEntree(' + Number(e.id) + ')">Voir</button></div>';
+}
+FS.voirEntree = function(id){
+  const x = document.getElementById('ent-' + Number(id));
+  if(!x) return;
+  let p = x.parentElement;
+  while(p){ if(p.tagName === 'DETAILS') p.open = true; p = p.parentElement; }
+  x.scrollIntoView({ behavior:'smooth', block:'center' });
+  x.classList.add('choisie'); setTimeout(() => x.classList.remove('choisie'), 1800);
+};
 /* ============================================ NOTIFIER (chantier 136) ==== *
 /* v3.0 : PLUS DE MODE. Demander de decider « je vais grouper » AVANT de
    repondre ne marche pas — et cote client ce serait absurde. On inverse donc :
@@ -1572,7 +1677,7 @@ function rendreFiche(){
     const filtreActif = visibles.length < racines.length;
     const ouverte = cles.includes(soCur) ? soCur : cles[0];
     html += cles.map(k => {
-      const corps = groupes[k].map(rendreBloc).join('');
+      const corps = (k === soCur ? htmlFabPrecedente(soCur) : '') + groupes[k].map(rendreBloc).join('');
       if(!multi || !k) return corps;
       const titre = k === soCur ? 'Commande en cours \u2014 ' + esc(k) : 'Commande ' + esc(k);
       return '<details class="grp-so"' + ((filtreActif || k === ouverte) ? ' open' : '') + '><summary class="fil-so' +
