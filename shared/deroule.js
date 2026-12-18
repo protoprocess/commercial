@@ -43,7 +43,7 @@
    ========================================================================== */
 (function () {
   'use strict';
-  var VERSION = '4.0';
+  var VERSION = '4.1'; /* 4.1 (18/12/2026, chantier adresse sans .dev) : lien contact de l etape 6 sur https://portail.proto-process.fr. Rien d autre. */
   var SB = 'https://gzljssjjrqbxgnxugiqu.supabase.co/rest/v1';
   var KEY = 'sb_publishable_2-umPRDkyFtqcHhaqWAMoA_5IerFc0O';
   var appli = (document.currentScript && document.currentScript.getAttribute('data-appli')) || 'commande';
@@ -175,7 +175,7 @@
       '<div class="hote"></div><div style="margin-top:10px"><button type="button" class="bs" data-a="verif">V\u00e9rifier dans Odoo</button> <span class="att" id="ppd-verif"></span></div>';
     else travail += '<div class="hote"></div>';
     var cote = infosCote(n) +
-      '<div class="bloc"><button type="button" class="aidebtn" data-a="aide">? Aide</button><div class="aideb" id="ppd-aide">' + (t.consigne ? '<p style="margin:0 0 8px">' + esc(t.consigne) + '</p>' : '') + (t.conseil ? '<p style="margin:0 0 8px">' + esc(t.conseil) + '</p>' : '') + '<p style="margin:0 0 10px;color:#94a3b8">' + esc(t.aide || '') + (n === 6 && S.so && S.so.partner_id ? ' <a href="https://protoprocess-main-16873066.dev.odoo.com/odoo/contacts/' + esc(S.so.partner_id) + '" target="_blank" rel="noopener" style="color:#F07B1F">Fiche de la soci\u00e9t\u00e9 dans Odoo \u2197</a>' : '') + '</p>' +
+      '<div class="bloc"><button type="button" class="aidebtn" data-a="aide">? Aide</button><div class="aideb" id="ppd-aide">' + (t.consigne ? '<p style="margin:0 0 8px">' + esc(t.consigne) + '</p>' : '') + (t.conseil ? '<p style="margin:0 0 8px">' + esc(t.conseil) + '</p>' : '') + '<p style="margin:0 0 10px;color:#94a3b8">' + esc(t.aide || '') + (n === 6 && S.so && S.so.partner_id ? ' <a href="https://portail.proto-process.fr/odoo/contacts/' + esc(S.so.partner_id) + '" target="_blank" rel="noopener" style="color:#F07B1F">Fiche de la soci\u00e9t\u00e9 dans Odoo \u2197</a>' : '') + '</p>' +
       'L\u2019assistant arrive avec la prochaine version de l\u2019accueil (\u00ab Rien de tout \u00e7a \u00bb). En attendant : d\u00e9cris ton blocage avec le bouton <b>Signaler</b> en bas \u00e0 droite, en indiquant \u00ab ' + esc(S.dossier || '') + ', \u00e9tape ' + esc(titre) + ' \u00bb.</div></div>';
     boite.innerHTML = '<div class="tete"><b>Saisir une commande client</b><span class="d">' + esc(d) + '</span><button type="button" class="quit" data-a="quit">Quitter ou abandonner</button></div>' +
       '<div class="pas">' + pas + '</div><div class="corps"><div class="travail">' + travail + '</div><aside class="cote">' + cote + '</aside></div>' +

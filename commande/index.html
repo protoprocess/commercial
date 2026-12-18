@@ -244,8 +244,9 @@ input[type=text]:focus { outline:none; border-color:var(--accent); }
 
 <script>
 /* ============================================================ COMMANDE ==== */
-const APP_VERSION = "9.8";
-const APP_DATE = "06/11/2026";
+const APP_VERSION = "9.9";
+const APP_DATE = "18/12/2026";
+/* v9.9 (18/12/2026, go Olivier, chantier adresse sans .dev) : liens devis et projet Odoo sur https://portail.proto-process.fr ; deroule.js charge en v4.1. Rien d autre. */
 /* v9.3 (06/11/2026) : LES DEUX SCRIPTS PARTAGES PORTENT LEUR NUMERO DANS L ADRESSE
    (../shared/deroule.js?v=3.0 et ../shared/retour-accueil.js?v=1.1). Sans numero, le
    navigateur garde en cache la version precedente et une correction peut rester
@@ -970,8 +971,8 @@ async function diagnostiquer(sansConf) {
    5 reste toujours actionnable. */
 const ech = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const INP = 'background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);color:var(--text);padding:7px 10px;font-family:var(--mono);font-size:12.5px';
-const ODOO = 'https://protoprocess-main-16873066.dev.odoo.com/odoo/sales/';
-const ODOO_PROJET = 'https://protoprocess-main-16873066.dev.odoo.com/odoo/project/';
+const ODOO = 'https://portail.proto-process.fr/odoo/sales/';
+const ODOO_PROJET = 'https://portail.proto-process.fr/odoo/project/';
 
 /* ---- POINTS OUVERTS DE LA CARTE (v9.0, chantier 193, go Olivier 01/10/2026) ----
    A la saisie d une commande, on remonte ce qui est reste en suspens sur la carte FabStory :
@@ -1607,7 +1608,7 @@ async function relier(bouton) {
 </script>
 
 <script src="../shared/retour-accueil.js?v=1.1" defer></script>
-<script src="../shared/deroule.js?v=4.0" data-appli="commande" defer></script>
+<script src="../shared/deroule.js?v=4.1" data-appli="commande" defer></script>
 <script src="https://protoprocess.github.io/achats/shared/pp-aide-claude.js"></script>
 <script>
 /* 03/11/2026 : le bouton d aide vers Claude, pose par le module partage.
